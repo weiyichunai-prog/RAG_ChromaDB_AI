@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChromaDB · RAG Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Unbounded:wght@300;400;600;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:       #060810;
+      --surface:  #0d1117;
+      --border:   #1a2236;
+      --border2:  #243045;
+      --green:    #00e5a0;
+      --green-dim:#00b07a;
+      --blue:     #3b82f6;
+      --purple:   #7c5cfc;
+      --text:     #e2e8f0;
+      --muted:    #4b5775;
+      --subtle:   #1e2d45;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      overflow-x: hidden;
+    }
+
+    /* ── animated noise grain overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      opacity: 0.025;
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* ── grid bg ── */
+    .grid-bg {
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 40%, transparent 100%);
+      opacity: 0.35;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── glow orbs ── */
+    .orb {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .orb-1 { width: 500px; height: 500px; top: -150px; left: -100px; background: radial-gradient(circle, rgba(0,229,160,0.10) 0%, transparent 70%); }
+    .orb-2 { width: 400px; height: 400px; bottom: -100px; right: -80px; background: radial-gradient(circle, rgba(124,92,252,0.10) 0%, transparent 70%); }
+    .orb-3 { width: 300px; height: 300px; top: 40%; left: 60%; background: radial-gradient(circle, rgba(59,130,246,0.07) 0%, transparent 70%); }
+
+    /* ── page wrapper ── */
+    .page {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 24px 48px;
+      gap: 0;
+    }
+
+    /* ── top nav bar ── */
+    .navbar {
+      width: 100%;
+      max-width: 1000px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 36px;
+      animation: fadeDown 0.6s ease both;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      width: 42px; height: 42px;
+      border: 1px solid var(--green-dim);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(0,229,160,0.06);
+      flex-shrink: 0;
+    }
+
+    .brand-icon svg { width: 22px; height: 22px; }
+
+    .brand-name {
+      font-family: 'Unbounded', sans-serif;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: 0.04em;
+      line-height: 1.1;
+    }
+
+    .brand-sub {
+      font-size: 9px;
+      color: var(--green);
+      letter-spacing: 0.15em;
+      margin-top: 3px;
+      opacity: 0.8;
+    }
+
+    .nav-pills {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .pill {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-weight: 500;
+    }
+
+    .pill-outline {
+      border: 1px solid var(--border2);
+      color: var(--muted);
+      background: transparent;
+    }
+
+    .pill-green {
+      border: 1px solid rgba(0,229,160,0.35);
+      color: var(--green);
+      background: rgba(0,229,160,0.08);
+      display: flex; align-items: center; gap: 6px;
+    }
+
+    .live-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: blink 1.8s ease-in-out infinite;
+    }
+
+    @keyframes blink {
+      0%,100% { opacity:1; box-shadow: 0 0 0 0 rgba(0,229,160,0.5); }
+      50% { opacity:0.6; box-shadow: 0 0 0 5px rgba(0,229,160,0); }
+    }
+
+    /* ── hero text ── */
+    .hero {
+      width: 100%;
+      max-width: 1000px;
+      margin-bottom: 32px;
+      animation: fadeDown 0.6s 0.1s ease both;
+    }
+
+    .hero-eyebrow {
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      color: var(--green);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .hero-eyebrow::before {
+      content: '';
+      display: inline-block;
+      width: 28px; height: 1px;
+      background: var(--green);
+      opacity: 0.6;
+    }
+
+    .hero-title {
+      font-family: 'Unbounded', sans-serif;
+      font-size: clamp(28px, 4vw, 46px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .hero-title .accent { color: var(--green); }
+
+    .hero-desc {
+      margin-top: 14px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.8;
+      letter-spacing: 0.03em;
+      max-width: 560px;
+    }
+
+    /* ── metrics row ── */
+    .metrics {
+      width: 100%;
+      max-width: 1000px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--border);
+      margin-bottom: 20px;
+      animation: fadeDown 0.6s 0.2s ease both;
+    }
+
+    .metric {
+      background: var(--surface);
+      padding: 16px 20px;
+    }
+
+    .metric-label {
+      font-size: 9px;
+      letter-spacing: 0.15em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .metric-val {
+      font-family: 'Unbounded', sans-serif;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1;
+    }
+
+    .metric-val.g { color: var(--green); }
+    .metric-val.p { color: var(--purple); }
+    .metric-val.b { color: var(--blue); }
+
+    .metric-sub {
+      font-size: 9px;
+      color: var(--muted);
+      margin-top: 5px;
+      letter-spacing: 0.06em;
+    }
+
+    /* ── iframe container ── */
+    .iframe-container {
+      width: 100%;
+      max-width: 1000px;
+      animation: fadeDown 0.6s 0.3s ease both;
+    }
+
+    .iframe-topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-bottom: none;
+      border-radius: 12px 12px 0 0;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .win-btn {
+      width: 11px; height: 11px;
+      border-radius: 50%;
+    }
+    .win-btn.r { background: #ff5f57; }
+    .win-btn.y { background: #ffbd2e; }
+    .win-btn.g { background: #28c840; }
+
+    .topbar-url {
+      margin-left: 10px;
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 10px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .signal-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 14px;
+    }
+
+    .sig-bar {
+      width: 3px;
+      background: var(--green);
+      border-radius: 1px;
+      opacity: 0.5;
+      animation: sig 1.6s ease-in-out infinite;
+    }
+    .sig-bar:nth-child(1) { height: 4px; animation-delay: 0s; }
+    .sig-bar:nth-child(2) { height: 7px; animation-delay: 0.2s; }
+    .sig-bar:nth-child(3) { height: 10px; animation-delay: 0.4s; }
+    .sig-bar:nth-child(4) { height: 14px; animation-delay: 0.15s; }
+
+    @keyframes sig {
+      0%,100% { opacity: 0.4; }
+      50% { opacity: 0.85; }
+    }
+
+    .iframe-body {
+      border: 1px solid var(--border);
+      border-radius: 0 0 12px 12px;
+      overflow: hidden;
+      position: relative;
+      background: #fff;
+    }
+
+    .iframe-body::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 0 0 12px 12px;
+      box-shadow: inset 0 0 0 1px rgba(0,229,160,0.06);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .iframe-body iframe {
+      display: block;
+      width: 100%;
+      height: 520px;
+      border: none;
+    }
+
+    /* ── footer ── */
+    .footer {
+      width: 100%;
+      max-width: 1000px;
+      margin-top: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      animation: fadeDown 0.6s 0.4s ease both;
+    }
+
+    .footer-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .footer-tag {
+      font-size: 9px;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+    }
+
+    .footer-tag span { color: #374357; }
+
+    .sep { color: var(--border2); }
+
+    .tech-stack {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tech-badge {
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      padding: 3px 9px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    /* ── vertical accent line ── */
+    .accent-line {
+      position: fixed;
+      left: 0; top: 0; bottom: 0;
+      width: 2px;
+      background: linear-gradient(to bottom, transparent, var(--green) 30%, var(--purple) 70%, transparent);
+      opacity: 0.25;
+    }
+
+    /* ── animations ── */
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── responsive ── */
+    @media (max-width: 700px) {
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .hero-title { font-size: 26px; }
+      .nav-pills .pill-outline { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- bg elements -->
+  <div class="grid-bg"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+  <div class="accent-line"></div>
+
+  <div class="page">
+
+    <!-- navbar -->
+    <nav class="navbar">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <polygon points="11,2 20,7 20,15 11,20 2,15 2,7"
+              stroke="#00e5a0" stroke-width="1.2" fill="rgba(0,229,160,0.05)"/>
+            <circle cx="11" cy="11" r="3" fill="#00e5a0" opacity="0.9"/>
+            <line x1="11" y1="2" x2="11" y2="8" stroke="#00e5a0" stroke-width="0.8" opacity="0.4"/>
+            <line x1="11" y1="14" x2="11" y2="20" stroke="#00e5a0" stroke-width="0.8" opacity="0.4"/>
+            <line x1="20" y1="7" x2="14" y2="10.5" stroke="#00e5a0" stroke-width="0.8" opacity="0.4"/>
+            <line x1="2" y1="7" x2="8" y2="10.5" stroke="#00e5a0" stroke-width="0.8" opacity="0.4"/>
+            <line x1="20" y1="15" x2="14" y2="11.5" stroke="#00e5a0" stroke-width="0.8" opacity="0.4"/>
+            <line x1="2" y1="15" x2="8" y2="11.5" stroke="#00e5a0" stroke-width="0.8" opacity="0.4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">ChromaDB Studio</div>
+          <div class="brand-sub">RAG · VECTOR SEARCH</div>
+        </div>
+      </div>
+      <div class="nav-pills">
+        <span class="pill pill-outline">Docs</span>
+        <span class="pill pill-outline">API</span>
+        <span class="pill pill-green">
+          <span class="live-dot"></span>LIVE
+        </span>
+      </div>
+    </nav>
+
+    <!-- hero -->
+    <header class="hero">
+      <div class="hero-eyebrow">RETRIEVAL-AUGMENTED GENERATION</div>
+      <h1 class="hero-title">
+        Semantic Search<br/>
+        <span class="accent">Powered by Vectors.</span>
+      </h1>
+      <p class="hero-desc">
+        基於 ChromaDB 的高維向量檢索引擎，結合 RAG 技術實現語義感知問答。
+        將自然語言轉化為嵌入向量，精準定位最相關知識片段。
+      </p>
+    </header>
+
+    <!-- metrics -->
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">VECTOR DB</div>
+        <div class="metric-val g">Chroma</div>
+        <div class="metric-sub">persistent store</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">RETRIEVAL</div>
+        <div class="metric-val p">RAG</div>
+        <div class="metric-sub">augmented generation</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">EMBEDDING</div>
+        <div class="metric-val b">Dense</div>
+        <div class="metric-sub">semantic vectors</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">INTERFACE</div>
+        <div class="metric-val">Gradio</div>
+        <div class="metric-sub">hf · space</div>
+      </div>
+    </div>
+
+    <!-- iframe -->
+    <div class="iframe-container">
+      <div class="iframe-topbar">
+        <div class="topbar-left">
+          <div class="win-btn r"></div>
+          <div class="win-btn y"></div>
+          <div class="win-btn g"></div>
+          <div class="topbar-url">weiyichun-rab-chromadb-gradio.hf.space</div>
+        </div>
+        <div class="topbar-right">
+          <div class="signal-bars">
+            <div class="sig-bar"></div>
+            <div class="sig-bar"></div>
+            <div class="sig-bar"></div>
+            <div class="sig-bar"></div>
+          </div>
+        </div>
+      </div>
+      <div class="iframe-body">
+        <iframe
+          src="https://weiyichun-rab-chromadb-gradio.hf.space"
+          frameborder="0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope"
+          title="ChromaDB RAG Studio">
+        </iframe>
+      </div>
+    </div>
+
+    <!-- footer -->
+    <footer class="footer">
+      <div class="footer-left">
+        <span class="footer-tag">© 2025 <span>ChromaDB RAG Studio</span></span>
+        <span class="footer-tag sep">|</span>
+        <span class="footer-tag">BUILT ON <span>HuggingFace Spaces</span></span>
+      </div>
+      <div class="tech-stack">
+        <span class="tech-badge">Python</span>
+        <span class="tech-badge">ChromaDB</span>
+        <span class="tech-badge">LangChain</span>
+        <span class="tech-badge">Gradio</span>
+      </div>
+    </footer>
+
+  </div>
+</body>
+</html>
